@@ -1,0 +1,379 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isNumber(val) {
+      return val is int || val is float;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'nigistbekele23@gmail.com';
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function hasUserDoc() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isPolice() {
+      return isVerifiedUser() && hasUserDoc() &&
+        userDoc().role == 'police' && userDoc().verificationStatus == 'verified';
+    }
+
+    function isHealthCenter() {
+      return isVerifiedUser() && hasUserDoc() &&
+        userDoc().role == 'health_center' && userDoc().verificationStatus == 'verified';
+    }
+
+    function hasValidResponderCode(code, expectedRole) {
+      return isValidId(code) &&
+        exists(/databases/$(database)/documents/responder_codes/$(code)) &&
+        get(/databases/$(database)/documents/responder_codes/$(code)).data.active == true &&
+        get(/databases/$(database)/documents/responder_codes/$(code)).data.role == expectedRole;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserAccount(data) {
+      return data.keys().hasAll(['uid', 'role', 'verificationStatus', 'displayAlias', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'role', 'verificationStatus', 'displayAlias', 'organizationName', 'region', 'verificationCode', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.role in ['survivor', 'police', 'health_center'] &&
+        data.verificationStatus in ['verified', 'pending'] &&
+        data.displayAlias is string && data.displayAlias.size() >= 1 && data.displayAlias.size() <= 80 &&
+        (!('organizationName' in data) || (data.organizationName is string && data.organizationName.size() <= 120)) &&
+        (!('region' in data) || (data.region is string && data.region.size() <= 80)) &&
+        (!('verificationCode' in data) || (data.verificationCode is string && data.verificationCode.size() <= 64)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateVault(data) {
+      return data.keys().hasAll(['uid', 'passkeyHash', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'passkeyHash', 'webauthnCredentialId', 'emergencyContactName', 'emergencyContactPhone', 'cycleLastStart', 'cycleLength', 'periodLength', 'preferredLanguage', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.passkeyHash is string && data.passkeyHash.size() == 64 &&
+        (!('webauthnCredentialId' in data) || (data.webauthnCredentialId is string && data.webauthnCredentialId.size() <= 256)) &&
+        (!('emergencyContactName' in data) || (data.emergencyContactName is string && data.emergencyContactName.size() <= 80)) &&
+        (!('emergencyContactPhone' in data) || (data.emergencyContactPhone is string && data.emergencyContactPhone.size() <= 30)) &&
+        (!('cycleLastStart' in data) || (data.cycleLastStart is string && data.cycleLastStart.size() <= 20)) &&
+        (!('cycleLength' in data) || (data.cycleLength is int && data.cycleLength >= 18 && data.cycleLength <= 45)) &&
+        (!('periodLength' in data) || (data.periodLength is int && data.periodLength >= 2 && data.periodLength <= 12)) &&
+        (!('preferredLanguage' in data) || (data.preferredLanguage in ['en', 'am', 'om', 'aa', 'ti'])) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSafetyPlan(data) {
+      return data.keys().hasAll(['planId', 'uid', 'safePlace', 'trustedPerson', 'codeWord', 'essentialsChecklist', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['planId', 'uid', 'safePlace', 'trustedPerson', 'codeWord', 'essentialsChecklist', 'aiGuidance', 'createdAt', 'updatedAt']) &&
+        isValidId(data.planId) &&
+        isValidId(data.uid) &&
+        data.safePlace is string && data.safePlace.size() <= 300 &&
+        data.trustedPerson is string && data.trustedPerson.size() <= 120 &&
+        data.codeWord is string && data.codeWord.size() <= 60 &&
+        data.essentialsChecklist is list && data.essentialsChecklist.size() <= 20 &&
+        (data.essentialsChecklist.size() == 0 || data.essentialsChecklist[0] is string) &&
+        (!('aiGuidance' in data) || (data.aiGuidance is string && data.aiGuidance.size() <= 4000)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidIncidentReport(data) {
+      return data.keys().hasAll(['reportId', 'survivorId', 'survivorAlias', 'isAnonymous', 'category', 'urgency', 'notifyPolice', 'notifyHealthCenter', 'description', 'hasLocation', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['reportId', 'survivorId', 'survivorAlias', 'isAnonymous', 'category', 'urgency', 'notifyPolice', 'notifyHealthCenter', 'description', 'hasLocation', 'latitude', 'longitude', 'locationAccuracy', 'locationNote', 'status', 'responderNote', 'assignedResponderId', 'assignedAgency', 'createdAt', 'updatedAt']) &&
+        isValidId(data.reportId) &&
+        isValidId(data.survivorId) &&
+        data.survivorAlias is string && data.survivorAlias.size() >= 1 && data.survivorAlias.size() <= 80 &&
+        data.isAnonymous is bool &&
+        data.category in ['physical', 'sexual', 'emotional', 'economic', 'digital', 'other'] &&
+        data.urgency in ['immediate', 'urgent_medical', 'safe_documenting'] &&
+        data.notifyPolice is bool &&
+        data.notifyHealthCenter is bool &&
+        data.description is string && data.description.size() >= 5 && data.description.size() <= 4000 &&
+        data.hasLocation is bool &&
+        (!('latitude' in data) || (isNumber(data.latitude) && data.latitude >= -90 && data.latitude <= 90)) &&
+        (!('longitude' in data) || (isNumber(data.longitude) && data.longitude >= -180 && data.longitude <= 180)) &&
+        (!('locationAccuracy' in data) || (isNumber(data.locationAccuracy) && data.locationAccuracy >= 0)) &&
+        (!('locationNote' in data) || (data.locationNote is string && data.locationNote.size() <= 200)) &&
+        data.status in ['submitted', 'acknowledged', 'responding', 'resolved'] &&
+        (!('responderNote' in data) || (data.responderNote is string && data.responderNote.size() <= 1000)) &&
+        (!('assignedResponderId' in data) || (data.assignedResponderId is string && data.assignedResponderId.size() <= 128)) &&
+        (!('assignedAgency' in data) || (data.assignedAgency is string && data.assignedAgency.size() <= 120)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSosAlert(data) {
+      return data.keys().hasAll(['alertId', 'survivorId', 'survivorAlias', 'notifyPolice', 'notifyHealthCenter', 'hasLocation', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['alertId', 'survivorId', 'survivorAlias', 'notifyPolice', 'notifyHealthCenter', 'hasLocation', 'latitude', 'longitude', 'locationAccuracy', 'status', 'acknowledgedBy', 'acknowledgedAgency', 'responderMessage', 'createdAt', 'updatedAt']) &&
+        isValidId(data.alertId) &&
+        isValidId(data.survivorId) &&
+        data.survivorAlias is string && data.survivorAlias.size() >= 1 && data.survivorAlias.size() <= 80 &&
+        data.notifyPolice is bool &&
+        data.notifyHealthCenter is bool &&
+        data.hasLocation is bool &&
+        (!('latitude' in data) || (isNumber(data.latitude) && data.latitude >= -90 && data.latitude <= 90)) &&
+        (!('longitude' in data) || (isNumber(data.longitude) && data.longitude >= -180 && data.longitude <= 180)) &&
+        (!('locationAccuracy' in data) || (isNumber(data.locationAccuracy) && data.locationAccuracy >= 0)) &&
+        data.status in ['active', 'acknowledged', 'responding', 'resolved', 'cancelled'] &&
+        (!('acknowledgedBy' in data) || (data.acknowledgedBy is string && data.acknowledgedBy.size() <= 128)) &&
+        (!('acknowledgedAgency' in data) || (data.acknowledgedAgency is string && data.acknowledgedAgency.size() <= 120)) &&
+        (!('responderMessage' in data) || (data.responderMessage is string && data.responderMessage.size() <= 500)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidResponderCode(data) {
+      return data.keys().hasAll(['code', 'role', 'organizationName', 'region', 'active', 'createdAt']) &&
+        data.keys().hasOnly(['code', 'role', 'organizationName', 'region', 'active', 'createdAt']) &&
+        isValidId(data.code) && data.code.size() >= 4 && data.code.size() <= 64 &&
+        data.role in ['police', 'health_center'] &&
+        data.organizationName is string && data.organizationName.size() >= 2 && data.organizationName.size() <= 120 &&
+        data.region is string && data.region.size() >= 2 && data.region.size() <= 80 &&
+        data.active is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidResponderRequest(data) {
+      return data.keys().hasAll(['uid', 'requestedRole', 'organizationName', 'badgeOrFacilityId', 'region', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'requestedRole', 'organizationName', 'badgeOrFacilityId', 'region', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.requestedRole in ['police', 'health_center'] &&
+        data.organizationName is string && data.organizationName.size() >= 2 && data.organizationName.size() <= 120 &&
+        data.badgeOrFacilityId is string && data.badgeOrFacilityId.size() >= 2 && data.badgeOrFacilityId.size() <= 60 &&
+        data.region is string && data.region.size() >= 2 && data.region.size() <= 80 &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserAccount(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (incoming().role == 'survivor' && incoming().verificationStatus == 'verified') ||
+          (incoming().role in ['police', 'health_center'] && incoming().verificationStatus == 'pending') ||
+          (incoming().role in ['police', 'health_center'] && incoming().verificationStatus == 'verified' &&
+            ('verificationCode' in incoming()) && hasValidResponderCode(incoming().verificationCode, incoming().role)) ||
+          isAdmin()
+        );
+
+      allow update: if isValidId(userId) &&
+        isValidUserAccount(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'verificationStatus', 'displayAlias', 'organizationName', 'region', 'updatedAt'])) ||
+          (isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().verificationStatus == existing().verificationStatus &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayAlias', 'organizationName', 'region', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(docId) &&
+          isOwner(userId) &&
+          isValidPrivateVault(incoming()) &&
+          incoming().uid == userId &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(docId) &&
+          isOwner(userId) &&
+          isValidPrivateVault(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['passkeyHash', 'webauthnCredentialId', 'emergencyContactName', 'emergencyContactPhone', 'cycleLastStart', 'cycleLength', 'periodLength', 'preferredLanguage', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+      }
+
+      match /safety_plans/{planId} {
+        allow get: if isValidId(userId) && isValidId(planId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(planId) &&
+          isOwner(userId) &&
+          isValidSafetyPlan(incoming()) &&
+          incoming().planId == planId &&
+          incoming().uid == userId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(planId) &&
+          isOwner(userId) &&
+          isValidSafetyPlan(incoming()) &&
+          incoming().planId == existing().planId &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['safePlace', 'trustedPerson', 'codeWord', 'essentialsChecklist', 'aiGuidance', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(planId) && isOwner(userId);
+      }
+    }
+
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && (
+        isAdmin() ||
+        (isVerifiedUser() && existing().survivorId == request.auth.uid) ||
+        (isPolice() && existing().notifyPolice == true) ||
+        (isHealthCenter() && existing().notifyHealthCenter == true)
+      );
+
+      allow list: if isAdmin() ||
+        (isVerifiedUser() && resource.data.survivorId == request.auth.uid) ||
+        (isPolice() && resource.data.notifyPolice == true) ||
+        (isHealthCenter() && resource.data.notifyHealthCenter == true);
+
+      allow create: if isValidId(reportId) &&
+        isVerifiedUser() &&
+        isValidIncidentReport(incoming()) &&
+        incoming().reportId == reportId &&
+        incoming().survivorId == request.auth.uid &&
+        incoming().status == 'submitted' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(reportId) &&
+        isValidIncidentReport(incoming()) &&
+        incoming().reportId == existing().reportId &&
+        incoming().survivorId == existing().survivorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (existing().status != 'resolved' && (
+            (isVerifiedUser() && existing().survivorId == request.auth.uid &&
+              existing().status == 'submitted' &&
+              incoming().status == existing().status &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['description', 'urgency', 'notifyPolice', 'notifyHealthCenter', 'hasLocation', 'latitude', 'longitude', 'locationAccuracy', 'locationNote', 'updatedAt'])) ||
+            (((isPolice() && existing().notifyPolice == true) || (isHealthCenter() && existing().notifyHealthCenter == true)) &&
+              incoming().status in ['acknowledged', 'responding', 'resolved'] &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'responderNote', 'assignedResponderId', 'assignedAgency', 'updatedAt']))
+          ))
+        );
+
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    match /sos_alerts/{alertId} {
+      allow get: if isValidId(alertId) && (
+        isAdmin() ||
+        (isVerifiedUser() && existing().survivorId == request.auth.uid) ||
+        (isPolice() && existing().notifyPolice == true) ||
+        (isHealthCenter() && existing().notifyHealthCenter == true)
+      );
+
+      allow list: if isAdmin() ||
+        (isVerifiedUser() && resource.data.survivorId == request.auth.uid) ||
+        (isPolice() && resource.data.notifyPolice == true) ||
+        (isHealthCenter() && resource.data.notifyHealthCenter == true);
+
+      allow create: if isValidId(alertId) &&
+        isVerifiedUser() &&
+        isValidSosAlert(incoming()) &&
+        incoming().alertId == alertId &&
+        incoming().survivorId == request.auth.uid &&
+        incoming().status == 'active' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(alertId) &&
+        isValidSosAlert(incoming()) &&
+        incoming().alertId == existing().alertId &&
+        incoming().survivorId == existing().survivorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (existing().status in ['active', 'acknowledged', 'responding'] && (
+            (isVerifiedUser() && existing().survivorId == request.auth.uid &&
+              incoming().status in ['active', 'cancelled'] &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['hasLocation', 'latitude', 'longitude', 'locationAccuracy', 'status', 'updatedAt'])) ||
+            (((isPolice() && existing().notifyPolice == true) || (isHealthCenter() && existing().notifyHealthCenter == true)) &&
+              incoming().status in ['acknowledged', 'responding', 'resolved'] &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acknowledgedBy', 'acknowledgedAgency', 'responderMessage', 'updatedAt']))
+          ))
+        );
+
+      allow delete: if isValidId(alertId) && isAdmin();
+    }
+
+    match /responder_codes/{codeId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(codeId) &&
+        isAdmin() &&
+        isValidResponderCode(incoming()) &&
+        incoming().code == codeId &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(codeId) &&
+        isAdmin() &&
+        isValidResponderCode(incoming()) &&
+        incoming().code == existing().code &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['active', 'organizationName', 'region']);
+      allow delete: if isValidId(codeId) && isAdmin();
+    }
+
+    match /responder_requests/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidResponderRequest(incoming()) &&
+        incoming().uid == userId &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) &&
+        isAdmin() &&
+        isValidResponderRequest(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+  }
+}

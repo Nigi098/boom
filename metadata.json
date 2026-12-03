@@ -1,0 +1,6 @@
+{
+  "name": "Selam Cycle",
+  "description": "Personal menstrual wellness calendar with confidential survivor support, live SOS response, and multilingual guidance.",
+  "requestFramePermissions": ["geolocation", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

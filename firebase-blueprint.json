@@ -1,0 +1,167 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated user role and verification metadata (strictly isolated from PII).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["survivor", "police", "health_center"] },
+        "verificationStatus": { "type": "string", "enum": ["verified", "pending"] },
+        "displayAlias": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "organizationName": { "type": "string", "maxLength": 120 },
+        "region": { "type": "string", "maxLength": 80 },
+        "verificationCode": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "verificationStatus", "displayAlias", "createdAt", "updatedAt"]
+    },
+    "SurvivorPrivateVault": {
+      "title": "SurvivorPrivateVault",
+      "description": "Strictly owner-only confidential vault holding passkey hash, cycle disguise settings, and trusted contact info.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "passkeyHash": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "webauthnCredentialId": { "type": "string", "maxLength": 256 },
+        "emergencyContactName": { "type": "string", "maxLength": 80 },
+        "emergencyContactPhone": { "type": "string", "maxLength": 30 },
+        "cycleLastStart": { "type": "string", "maxLength": 20 },
+        "cycleLength": { "type": "integer" },
+        "periodLength": { "type": "integer" },
+        "preferredLanguage": { "type": "string", "enum": ["en", "am", "om", "aa", "ti"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "passkeyHash", "updatedAt"]
+    },
+    "SafetyPlan": {
+      "title": "SafetyPlan",
+      "description": "Owner-only survivor supportive safety plan and checklists.",
+      "type": "object",
+      "properties": {
+        "planId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "safePlace": { "type": "string", "maxLength": 300 },
+        "trustedPerson": { "type": "string", "maxLength": 120 },
+        "codeWord": { "type": "string", "maxLength": 60 },
+        "essentialsChecklist": { "type": "array" },
+        "aiGuidance": { "type": "string", "maxLength": 4000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["planId", "uid", "safePlace", "trustedPerson", "codeWord", "essentialsChecklist", "createdAt", "updatedAt"]
+    },
+    "IncidentReport": {
+      "title": "IncidentReport",
+      "description": "Confidential GBV incident report routed strictly to the survivor and selected verified responders.",
+      "type": "object",
+      "properties": {
+        "reportId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "survivorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "survivorAlias": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "isAnonymous": { "type": "boolean" },
+        "category": { "type": "string", "enum": ["physical", "sexual", "emotional", "economic", "digital", "other"] },
+        "urgency": { "type": "string", "enum": ["immediate", "urgent_medical", "safe_documenting"] },
+        "notifyPolice": { "type": "boolean" },
+        "notifyHealthCenter": { "type": "boolean" },
+        "description": { "type": "string", "minLength": 5, "maxLength": 4000 },
+        "hasLocation": { "type": "boolean" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "locationAccuracy": { "type": "number" },
+        "locationNote": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["submitted", "acknowledged", "responding", "resolved"] },
+        "responderNote": { "type": "string", "maxLength": 1000 },
+        "assignedResponderId": { "type": "string", "maxLength": 128 },
+        "assignedAgency": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reportId", "survivorId", "survivorAlias", "isAnonymous", "category", "urgency", "notifyPolice", "notifyHealthCenter", "description", "hasLocation", "status", "createdAt", "updatedAt"]
+    },
+    "SosAlert": {
+      "title": "SosAlert",
+      "description": "High-priority real-time SOS emergency dispatch with opt-in geolocation.",
+      "type": "object",
+      "properties": {
+        "alertId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "survivorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "survivorAlias": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "notifyPolice": { "type": "boolean" },
+        "notifyHealthCenter": { "type": "boolean" },
+        "hasLocation": { "type": "boolean" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "locationAccuracy": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "acknowledged", "responding", "resolved", "cancelled"] },
+        "acknowledgedBy": { "type": "string", "maxLength": 128 },
+        "acknowledgedAgency": { "type": "string", "maxLength": 120 },
+        "responderMessage": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["alertId", "survivorId", "survivorAlias", "notifyPolice", "notifyHealthCenter", "hasLocation", "status", "createdAt", "updatedAt"]
+    },
+    "ResponderCode": {
+      "title": "ResponderCode",
+      "description": "Admin-issued verification code for Police and Health Center responders.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["police", "health_center"] },
+        "organizationName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "region": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "role", "organizationName", "region", "active", "createdAt"]
+    },
+    "ResponderRequest": {
+      "title": "ResponderRequest",
+      "description": "Verification request submitted by a Police or Health Center responder awaiting admin approval.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestedRole": { "type": "string", "enum": ["police", "health_center"] },
+        "organizationName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "badgeOrFacilityId": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "region": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "requestedRole", "organizationName", "badgeOrFacilityId", "region", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "User role and verification status."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/SurvivorPrivateVault" },
+      "description": "Owner-only confidential vault for passkey hash, cycle settings, and emergency contact."
+    },
+    "/users/{userId}/safety_plans/{planId}": {
+      "schema": { "$ref": "#/entities/SafetyPlan" },
+      "description": "Owner-only survivor supportive safety plans."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/IncidentReport" },
+      "description": "Confidential GBV incident reports."
+    },
+    "/sos_alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/SosAlert" },
+      "description": "Real-time SOS emergency dispatches."
+    },
+    "/responder_codes/{codeId}": {
+      "schema": { "$ref": "#/entities/ResponderCode" },
+      "description": "Admin-managed agency verification codes."
+    },
+    "/responder_requests/{userId}": {
+      "schema": { "$ref": "#/entities/ResponderRequest" },
+      "description": "Agency responder onboarding verification requests."
+    }
+  }
+}
